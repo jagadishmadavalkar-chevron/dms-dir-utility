@@ -61,6 +61,10 @@ public class InitializationTasklet implements Tasklet {
         logger.info("{}:{} [INIT] Database connection established", buName,
                 Thread.currentThread().getName());
 
+        // Set table names now so getMaxBatchValue/getDateOfLastRun have a non-null processingTable.
+        // initialize() will set them again (same values) — that is harmless.
+        buContext.initTableNames(props);
+
         // Resolve batchNo and dateOfLastRun
         int    batchNo       = processingRepository.getMaxBatchValue(buContext, props.get("maxBatchNumber"));
         String dateOfLastRun = processingRepository.getDateOfLastRun(buContext, props.get("lastRunDate"));

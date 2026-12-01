@@ -97,6 +97,17 @@ public class BuContext {
     public HttpClient clientAuth = HttpClient.newHttpClient();
 
     /**
+     * Sets only the four table-name fields — called before getMaxBatchValue/getDateOfLastRun
+     * so those queries have a non-null table name before the full initialize() runs.
+     */
+    public void initTableNames(DirJobProperties props) {
+        this.stagingTable        = props.get("stagingDBtable");
+        this.flocTable           = props.get("flocDBtable");
+        this.processingTable     = props.get("processingDBtable");
+        this.processingTable118  = props.get("processingDBtable118");
+    }
+
+    /**
      * Initialises the context from DirJobProperties plus the decrypted credentials and
      * per-run values obtained from the DB (batchNo, dateOfLastRun).
      * This is the Spring Boot equivalent of the BUProperties constructor + field initialisers.

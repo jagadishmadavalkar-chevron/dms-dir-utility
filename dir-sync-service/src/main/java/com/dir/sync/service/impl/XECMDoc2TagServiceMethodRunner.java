@@ -31,8 +31,7 @@ class XECMDoc2TagServiceMethodRunner {
 
     void execute() throws Exception {
         com.dir.sync.util.documentum.XECMDoc2TagServiceMethod method =
-                new com.dir.sync.util.documentum.XECMDoc2TagServiceMethod(
-                        session, rObjectId, docBase, buName, props);
-        method.applyD2Configurations();
+                new com.dir.sync.util.documentum.XECMDoc2TagServiceMethod();
+        method.processDocLink2Tags(session, rObjectId);
     }
 }

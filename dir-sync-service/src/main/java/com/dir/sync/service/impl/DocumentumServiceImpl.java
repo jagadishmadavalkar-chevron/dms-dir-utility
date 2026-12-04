@@ -291,28 +291,41 @@ public class DocumentumServiceImpl implements DocumentumService {
     @Override
     public void addDirNumber(String dirNumber, String versionId, BuContext ctx, int sno, String message) {
         try {
-            IDfSysObject doc = (IDfSysObject) documentumConfig.getSession().getObject(
-                    documentumConfig.getSession().getIdByQualification("dm_document where r_object_id='" + versionId + "'"));
-            if (doc != null) {
-                doc.lock();
-                doc.setString(AppConstants.d2DirField, dirNumber);
-                doc.save();
-            }
-        } catch (Exception e) {
-            logger.error("{}:{} [DCTM] Error setting DIR number in D2 for versionId={}", ctx.buName,
-                    Thread.currentThread().getName(), versionId, e);
-        }
-        // Also update DB
-        try {
+            // Use DQL UPDATE — mirrors original DocumentumFunctions.addDirNumber() which uses DF_EXEC_QUERY,
+            // not lock()/save() which requires an open transaction.
+            String dql = String.format(ctx.updateDql, props.get("type"), dirNumber, versionId);
+            logger.debug("{}:{} [DCTM] addDirNumber DQL: {}", ctx.buName,
+                    Thread.currentThread().getName(), dql);
+            IDfQuery query = new DfQuery();
+            query.setDQL(dql);
+            query.execute(documentumConfig.getSession(), IDfQuery.DF_EXEC_QUERY);
+
             PreparedStatement stmt = ctx.conn.prepareStatement(ctx.processingDbCreateUpdateSql);
-            stmt.setString(1, AppConstants.completedStatus);
-            stmt.setString(2, message);
-            stmt.setString(3, dirNumber);
+            // Param order mirrors original: (dirNumber, completedStatus, message, sno)
+            stmt.setString(1, dirNumber);
+            stmt.setString(2, AppConstants.completedStatus);
+            stmt.setString(3, message);
             stmt.setInt(4, sno);
+            logger.debug("{}:{} [DCTM] addDirNumber update SQL: {}", ctx.buName,
+                    Thread.currentThread().getName(), stmt);
             stmt.execute();
+            logger.info("{}:{} [DCTM] DIR Number added to document sno={}", ctx.buName,
+                    Thread.currentThread().getName(), sno);
         } catch (Exception e) {
-            logger.error("{}:{} [BAPI] Error updating DB post-addDirNumber sno={}", ctx.buName,
+            logger.error("{}:{} [DCTM] Error adding DIR number sno={}", ctx.buName,
                     Thread.currentThread().getName(), sno, e);
+            // Store dir number with PART_COMPLETED so addDirNumberWhichFailed can retry
+            try {
+                PreparedStatement stmt = ctx.conn.prepareStatement(ctx.processingDbUpdateSql);
+                stmt.setString(1, AppConstants.partCompletedStatus);
+                stmt.setString(2, "DIR Created Successfully but Document not updated. " + e.getMessage());
+                stmt.setString(3, dirNumber);
+                stmt.setInt(4, sno);
+                stmt.execute();
+            } catch (Exception dbEx) {
+                logger.error("{}:{} [DCTM] Error updating DB to PART_COMPLETED sno={}", ctx.buName,
+                        Thread.currentThread().getName(), sno, dbEx);
+            }
         }
     }
 

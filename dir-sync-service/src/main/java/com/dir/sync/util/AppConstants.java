@@ -53,7 +53,7 @@ public final class AppConstants {
     public static final String d2TitleField   = "title";
     public static final String dbDocId        = "r_object_id";
     public static final String dbTags         = "bo_ids";
-    public static final String dbSnoCol       = "sno";
+    public static final String dbSnoCol       = "s.no";
     public static final String dbDirNumberCol = "dir_number";
     public static final String dbOperationCol = "operation";
     public static final String dbPlant        = "plant";

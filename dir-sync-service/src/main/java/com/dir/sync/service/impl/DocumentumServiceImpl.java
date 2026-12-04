@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.dir.sync.config.DirJobProperties;
+import com.dir.sync.config.DocumentumConfig;
 import com.dir.sync.model.BuContext;
 import com.dir.sync.model.PipelineState;
 import com.dir.sync.repository.FlocRepository;
@@ -37,6 +38,9 @@ public class DocumentumServiceImpl implements DocumentumService {
     private DirJobProperties props;
 
     @Autowired
+    private DocumentumConfig documentumConfig;
+
+    @Autowired
     private ProcessingRepositoryImpl processingRepository;
 
     @Autowired
@@ -52,7 +56,7 @@ public class DocumentumServiceImpl implements DocumentumService {
         query.setDQL(dql);
         IDfCollection collection = null;
         try {
-            collection = query.execute(ctx.session, IDfQuery.DF_READ_QUERY);
+            collection = query.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
             if (collection == null) {
                 logger.warn("{}:{} [DCTM] No documents in D2 to process", ctx.buName,
                         Thread.currentThread().getName());
@@ -81,7 +85,7 @@ public class DocumentumServiceImpl implements DocumentumService {
         query.setDQL(dql);
         IDfCollection collection = null;
         try {
-            collection = query.execute(ctx.session, IDfQuery.DF_READ_QUERY);
+            collection = query.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
             if (collection == null) {
                 processingRepository.updateDbError(ctx, "NA", "No documents in D2 to process.",
                         AppConstants.completedStatus, null, "NA", null);
@@ -137,13 +141,13 @@ public class DocumentumServiceImpl implements DocumentumService {
         auditQuery.setDQL(ctx.deleteTrailDql);
         IDfCollection auditCollection = null;
         try {
-            auditCollection = auditQuery.execute(ctx.session, IDfQuery.DF_READ_QUERY);
+            auditCollection = auditQuery.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
             if (auditCollection == null) return;
             while (auditCollection.next()) {
                 String chronicleId = auditCollection.getString(AppConstants.d2ChronicleId);
                 IDfQuery dontDeleteQuery = new DfQuery();
                 dontDeleteQuery.setDQL(String.format(ctx.deleteDql, chronicleId));
-                IDfCollection dontDeleteCollection = dontDeleteQuery.execute(ctx.session, IDfQuery.DF_READ_QUERY);
+                IDfCollection dontDeleteCollection = dontDeleteQuery.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
                 if (dontDeleteCollection == null || !dontDeleteCollection.next()) {
                     PreparedStatement stmt = ctx.conn.prepareStatement(
                             String.format(ctx.deleteSql, ctx.processingTable, ctx.buName));
@@ -180,7 +184,7 @@ public class DocumentumServiceImpl implements DocumentumService {
 
                 IDfQuery query = new DfQuery();
                 query.setDQL(String.format(ctx.planningPlantDql, firstKey, firstId));
-                IDfCollection collection = query.execute(ctx.session, IDfQuery.DF_READ_QUERY);
+                IDfCollection collection = query.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
                 if (collection != null && collection.next()) {
                     String plant = collection.getString(AppConstants.d2PlanningPlant);
                     state.buMapWithPlants.put(objectId, plant);
@@ -216,7 +220,7 @@ public class DocumentumServiceImpl implements DocumentumService {
             try {
                 IDfQuery query = new DfQuery();
                 query.setDQL(String.format(ctx.planningPlantDql, "FLOC", objectId));
-                IDfCollection col = query.execute(ctx.session, IDfQuery.DF_READ_QUERY);
+                IDfCollection col = query.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
                 if (col != null && col.next()) {
                     state.buMapForDeleteWithPlants.put(objectId,
                             col.getString(AppConstants.d2PlanningPlant));
@@ -232,8 +236,8 @@ public class DocumentumServiceImpl implements DocumentumService {
     @Override
     public void addDirNumber(String dirNumber, String versionId, BuContext ctx, int sno, String message) {
         try {
-            IDfSysObject doc = (IDfSysObject) ctx.session.getObject(
-                    ctx.session.getIdByQualification("dm_document where r_object_id='" + versionId + "'"));
+            IDfSysObject doc = (IDfSysObject) documentumConfig.getSession().getObject(
+                    documentumConfig.getSession().getIdByQualification("dm_document where r_object_id='" + versionId + "'"));
             if (doc != null) {
                 doc.lock();
                 doc.setString(AppConstants.d2DirField, dirNumber);
@@ -261,7 +265,7 @@ public class DocumentumServiceImpl implements DocumentumService {
     public void addDirNumberWhichFailed(BuContext ctx, PipelineState state) {
         try {
             PreparedStatement stmt = ctx.conn.prepareStatement(
-                    String.format("SELECT sno, r_object_id, dir_number FROM %s WHERE status='%s' AND bu='%s'",
+                    String.format("SELECT \"s.no\", r_object_id, dir_number FROM %s WHERE status='%s' AND bu='%s'",
                             ctx.processingTable, AppConstants.partCompletedStatus, ctx.buName));
             ResultSet rs = stmt.executeQuery();
             while (rs.next()) {
@@ -286,7 +290,7 @@ public class DocumentumServiceImpl implements DocumentumService {
         query.setDQL(dql);
         IDfCollection collection = null;
         try {
-            collection = query.execute(ctx.session, IDfQuery.DF_READ_QUERY);
+            collection = query.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
             if (collection == null) return;
             while (collection.next()) {
                 String chronicleId = collection.getString(AppConstants.d2ChronicleId);
@@ -357,7 +361,7 @@ public class DocumentumServiceImpl implements DocumentumService {
         IDfCollection collection = null;
         List<Map<String, String>> rows = new ArrayList<>();
         try {
-            collection = query.execute(ctx.session, IDfQuery.DF_READ_QUERY);
+            collection = query.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
             if (collection == null) return;
             while (collection.next()) {
                 String label     = collection.getString("label");
@@ -383,7 +387,7 @@ public class DocumentumServiceImpl implements DocumentumService {
     public void executeRelatedTags(BuContext ctx, PipelineState state, String rObjectId) {
         try {
             XECMDoc2TagServiceMethodRunner runner = new XECMDoc2TagServiceMethodRunner(
-                    ctx.session, rObjectId, ctx.docBase, ctx.buName, props);
+                    documentumConfig.getSession(), rObjectId, ctx.docBase, ctx.buName, props);
             runner.execute();
         } catch (Exception e) {
             logger.error("{}:{} [DCTM] Error in executeRelatedTags rObjectId={}", ctx.buName,

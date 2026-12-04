@@ -173,25 +173,50 @@ public class DocumentumServiceImpl implements DocumentumService {
         for (String objectId : sourceMap.keySet()) {
             try {
                 Object tagObj = sourceMap.get(objectId);
-                if (!(tagObj instanceof JSONObject)) continue;
+                if (!(tagObj instanceof JSONObject)) {
+                    state.buMapWithPlants.put(objectId, "No object links");
+                    continue;
+                }
                 JSONObject tags = (JSONObject) tagObj;
-                // find first tag key (strip _create/_remove suffix)
-                Iterator<String> keys = tags.keys();
-                if (!keys.hasNext()) continue;
-                String firstKey = keys.next().replace("_create", "").replace("_remove", "");
-                String firstVal = tags.getString(tags.keys().next());
-                String firstId  = firstVal.split(",")[0];
+                if (tags.length() == 0) {
+                    state.buMapWithPlants.put(objectId, "No object links");
+                    continue;
+                }
+
+                // Strip _create/_remove suffix — mirrors original: objectKey.split("_")[0]
+                String rawKey = tags.keys().next();
+                String boKey  = (rawKey.contains("_create") || rawKey.contains("_remove"))
+                        ? rawKey.split("_")[0].trim() : rawKey;
+                String objectName = tags.optString(rawKey).split(",")[0].trim();
+
+                // Map BO abbreviation ("FLOC") → D2 type name ("xecm_sap_functl_loc")
+                String d2ObjectType = AppConstants.objTypes.get(boKey);
+                String dql = String.format(ctx.planningPlantDql, d2ObjectType, objectName);
+                logger.debug("{}:{} [PLANTS] planningPlantFetchDql: {}", ctx.buName,
+                        Thread.currentThread().getName(), dql);
 
                 IDfQuery query = new DfQuery();
-                query.setDQL(String.format(ctx.planningPlantDql, firstKey, firstId));
-                IDfCollection collection = query.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
-                if (collection != null && collection.next()) {
-                    String plant = collection.getString(AppConstants.d2PlanningPlant);
-                    state.buMapWithPlants.put(objectId, plant);
-                    logger.debug("{}:{} [PLANTS] objectId={} operation={} plant={}", ctx.buName,
-                            Thread.currentThread().getName(), objectId, operationType, plant);
+                query.setDQL(dql);
+                IDfCollection collection = null;
+                String planningPlant = "";
+                try {
+                    collection = query.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
+                    if (collection == null) {
+                        logger.warn("{}:{} [PLANTS] No planning plant values in D2 for objectId={}", ctx.buName,
+                                Thread.currentThread().getName(), objectId);
+                    } else {
+                        while (collection.next()) {
+                            planningPlant = collection.getString(AppConstants.d2PlanningPlant);
+                            logger.debug("{}:{} [PLANTS] objectId={} operation={} plant={}", ctx.buName,
+                                    Thread.currentThread().getName(), objectId, operationType, planningPlant);
+                        }
+                    }
+                } finally {
+                    try { if (collection != null) collection.close(); } catch (Exception ignored) {}
                 }
-                try { if (collection != null) collection.close(); } catch (Exception ignored) {}
+
+                state.buMapWithPlants.put(objectId,
+                        (planningPlant != null && !planningPlant.isEmpty()) ? planningPlant : "No planning plant");
             } catch (Exception e) {
                 logger.error("{}:{} [PLANTS] Error fetching plant for objectId={}", ctx.buName,
                         Thread.currentThread().getName(), objectId, e);
@@ -216,16 +241,46 @@ public class DocumentumServiceImpl implements DocumentumService {
                 logger.debug("{}:{} [PLANTS] DB plant lookup failed for DELETE objectId={}, falling back to D2",
                         ctx.buName, Thread.currentThread().getName(), objectId);
             }
-            // Fall back to D2
+            // Fall back to D2 — read bo_ids from DB to get the BO type, then map to D2 type
             try {
-                IDfQuery query = new DfQuery();
-                query.setDQL(String.format(ctx.planningPlantDql, "FLOC", objectId));
-                IDfCollection col = query.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
-                if (col != null && col.next()) {
-                    state.buMapForDeleteWithPlants.put(objectId,
-                            col.getString(AppConstants.d2PlanningPlant));
+                PreparedStatement boStmt = ctx.conn.prepareStatement(
+                        String.format("SELECT bo_ids FROM %s WHERE r_object_id = '%s' AND bu = '%s'",
+                                ctx.stagingTable, objectId, ctx.buName));
+                ResultSet boRs = boStmt.executeQuery();
+                String d2ObjectType = AppConstants.objTypes.get(AppConstants.floc); // default fallback
+                String objectName   = objectId;
+                if (boRs.next()) {
+                    String boIdsStr = boRs.getString("bo_ids");
+                    if (boIdsStr != null && !boIdsStr.isEmpty()) {
+                        org.json.JSONObject boJson = new org.json.JSONObject(boIdsStr);
+                        if (boJson.length() > 0) {
+                            String rawKey = boJson.keys().next();
+                            String boKey  = (rawKey.contains("_create") || rawKey.contains("_remove"))
+                                    ? rawKey.split("_")[0].trim() : rawKey;
+                            d2ObjectType = AppConstants.objTypes.getOrDefault(boKey, d2ObjectType);
+                            objectName   = boJson.optString(rawKey).split(",")[0].trim();
+                        }
+                    }
                 }
-                try { if (col != null) col.close(); } catch (Exception ignored) {}
+                IDfQuery query = new DfQuery();
+                String dql = String.format(ctx.planningPlantDql, d2ObjectType, objectName);
+                logger.debug("{}:{} [PLANTS] DELETE fallback DQL: {}", ctx.buName,
+                        Thread.currentThread().getName(), dql);
+                query.setDQL(dql);
+                IDfCollection col = null;
+                String planningPlant = "";
+                try {
+                    col = query.execute(documentumConfig.getSession(), IDfQuery.DF_READ_QUERY);
+                    if (col != null) {
+                        while (col.next()) {
+                            planningPlant = col.getString(AppConstants.d2PlanningPlant);
+                        }
+                    }
+                } finally {
+                    try { if (col != null) col.close(); } catch (Exception ignored) {}
+                }
+                state.buMapForDeleteWithPlants.put(objectId,
+                        (planningPlant != null && !planningPlant.isEmpty()) ? planningPlant : "No planning plant");
             } catch (Exception e) {
                 logger.error("{}:{} [PLANTS] Error fetching DELETE plant for objectId={}", ctx.buName,
                         Thread.currentThread().getName(), objectId, e);

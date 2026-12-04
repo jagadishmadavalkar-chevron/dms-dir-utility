@@ -357,7 +357,14 @@ public class DocumentumServiceImpl implements DocumentumService {
     @Override
     public void getAlternateLabelsFromD2(BuContext ctx, PipelineState state) {
         IDfQuery query = new DfQuery();
-        query.setDQL(ctx.flocDql);
+        // Mirror original DocumentumFunctions.getAlternateLabelsFromD2:
+        // flocDql template has 3 %s: flocTable, date, sapSystem
+        String date = "True".equalsIgnoreCase(props.get("populateFlocDb"))
+                ? "01/01/2020" : ctx.dateOfLastRun;
+        String dql = String.format(ctx.flocDql, ctx.flocTable, date, props.get("sapSystem"));
+        logger.debug("{}:{} [FLOC] getAlternateLabelsFromD2 DQL: {}", ctx.buName,
+                Thread.currentThread().getName(), dql);
+        query.setDQL(dql);
         IDfCollection collection = null;
         List<Map<String, String>> rows = new ArrayList<>();
         try {

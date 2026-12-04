@@ -378,7 +378,7 @@ public class XECMDoc2TagServiceMethod {
         }
     }
 
-    void processDocLink2Tags(IDfSession sessionObj, String r_object_id) {
+    public void processDocLink2Tags(IDfSession sessionObj, String r_object_id) {
         try {
             logger.info("[DCTM] Running Core D2 Method for objectId={}", r_object_id);
             DfId id = new DfId(r_object_id);

@@ -18,17 +18,52 @@ public final class PayloadBuilder {
 
     public static String buildPayload(JSONObject boIdsJson, String chronicleId,
                                        BuContext ctx, String title) {
+        // CHARACTERISTICVALUES — mirrors original buildCharacteristicValues()
+        JSONObject charItem = new JSONObject();
+        charItem.put("CLASSTYPE", ctx.classType);
+        charItem.put("CLASSNAME", ctx.className);
+        charItem.put("CHARNAME",  ctx.charName);
+        JSONObject charValues = new JSONObject();
+        charValues.put("item", charItem);
+
+        // CLASSALLOCATIONS — mirrors original buildClassAllocations()
+        JSONObject classItem = new JSONObject();
+        classItem.put("CLASSTYPE", ctx.classType);
+        classItem.put("CLASSNAME", ctx.className);
+        JSONObject classAllocs = new JSONObject();
+        classAllocs.put("item", classItem);
+
+        // DOCUMENTDATA — mirrors original buildDocumentData("*", bu, title)
+        JSONObject docData = new JSONObject();
+        docData.put("DOCUMENTTYPE",    ctx.docType);
+        docData.put("DOCUMENTNUMBER",  "*");
+        docData.put("DOCUMENTPART",    ctx.docPart);
+        docData.put("DOCUMENTVERSION", ctx.docVersion);
+        docData.put("DESCRIPTION",     title);
+        JSONArray docDataArr = new JSONArray();
+        docDataArr.put(docData);
+
+        // DOCUMENTFILES — mirrors original buildDocumentFiles(r_object_id, bu, title)
+        JSONObject fileItem = new JSONObject();
+        fileItem.put("STORAGECATEGORY", ctx.storageCategory);
+        fileItem.put("WSAPPLICATION",   ctx.wsApplication);
+        // docFile template uses (docBase, docBase, r_object_id) — mirrors original String.format(bu.docFile, bu.docBase, bu.docBase, r_object_id)
+        String docFilePath = ctx.docFile;
+        try { docFilePath = String.format(ctx.docFile, ctx.docBase, ctx.docBase, chronicleId); } catch (Exception ignored) {}
+        fileItem.put("DOCFILE",         docFilePath);
+        fileItem.put("DESCRIPTION",     title);
+        JSONArray fileArr = new JSONArray();
+        fileArr.put(fileItem);
+        JSONObject docFiles = new JSONObject();
+        docFiles.put("item", fileArr);
+
+        // Assemble root — same field order as original
         JSONObject payload = new JSONObject();
-        payload.put("DOCUMENTTYPE",    ctx.docType);
-        payload.put("DOCUMENTPART",    ctx.docPart);
-        payload.put("DOCUMENTVERSION", ctx.docVersion);
-        payload.put("DESCRIPTION",     title);
-        payload.put("CLASSTYPE",       ctx.classType);
-        payload.put("CLASSNAME",       ctx.className);
-        payload.put("CHARNAME",        ctx.charName);
-        payload.put("CHARVALUE",       chronicleId);
-        payload.put("DOCUMENTFILES",   buildDocumentFiles(ctx));
-        payload.put("OBJECTLINKS",     buildObjectLinks(boIdsJson, ctx));
+        payload.put("CHARACTERISTICVALUES", charValues);
+        payload.put("CLASSALLOCATIONS",     classAllocs);
+        payload.put("DOCUMENTDATA",         docDataArr);
+        payload.put("DOCUMENTFILES",        docFiles);
+        payload.put("OBJECTLINKS",          buildObjectLinks(boIdsJson, ctx));
         return payload.toString();
     }
 
@@ -43,8 +78,8 @@ public final class PayloadBuilder {
         return payload.toString();
     }
 
-    private static JSONArray buildObjectLinks(JSONObject boIdsJson, BuContext ctx) {
-        JSONArray links = new JSONArray();
+    private static JSONObject buildObjectLinks(JSONObject boIdsJson, BuContext ctx) {
+        JSONArray items = new JSONArray();
         Iterator<String> keys = boIdsJson.keys();
         while (keys.hasNext()) {
             String key = keys.next();
@@ -67,10 +102,12 @@ public final class PayloadBuilder {
                 if (isRemove) {
                     link.put("DELETEVALUE", "X");
                 }
-                links.put(link);
+                items.put(link);
             }
         }
-        return links;
+        JSONObject result = new JSONObject();
+        result.put("item", items);
+        return result;
     }
 
     private static String getSapId(String id, String boType, BuContext ctx) {
@@ -123,12 +160,4 @@ public final class PayloadBuilder {
         return out;
     }
 
-    private static JSONArray buildDocumentFiles(BuContext ctx) {
-        JSONArray files = new JSONArray();
-        JSONObject file = new JSONObject();
-        file.put("STORAGECATEGORY", ctx.docFile);
-        file.put("WSAPPLICATION",   ctx.wsApplication);
-        files.put(file);
-        return files;
-    }
 }

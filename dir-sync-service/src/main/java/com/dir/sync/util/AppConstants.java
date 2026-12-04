@@ -33,7 +33,7 @@ public final class AppConstants {
     public static final String updateResponse = "rfc:BAPI_DOCUMENT_CHANGE2.Response";
     public static final String createResponse = "rfc:BAPI_DOCUMENT_CREATE2.Response";
     public static final String deleteResponse = "rfc:BAPI_DOCUMENT_DELETE.Response";
-    public static final String ret           = "rfc:return";
+    public static final String ret           = "RETURN";
     public static final String message       = "MESSAGE";
     public static final String dirNumberResponse = "DOCUMENTNUMBER";
 

@@ -54,6 +54,7 @@ public class BuContext {
     public String docVersion;
     public String wsApplication;
     public String deleteObjectLink;
+    public String storageCategory;
 
     // === Table names ===
     public String stagingTable;
@@ -149,6 +150,7 @@ public class BuContext {
         this.docVersion     = props.get("documentVersion");
         this.wsApplication  = props.get("wsApplication");
         this.deleteObjectLink = props.get("deleteObjectLink");
+        this.storageCategory  = props.get(buName + "-storageCategory");
 
         // Table names
         this.stagingTable      = props.get("stagingDBtable");
